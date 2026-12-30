@@ -1,28 +1,24 @@
-import numpy as np
-import pandas as pd
-import yfinance as yf
+from ingestion import basket, load_instruments
+from service import backtest
+from backtest import Config
+from metrics import evaluate
 
-from backtest import Config, run_backtest
-from strategies import create_strategy
-from tax import TaxConfig, apply_tax, returns_summary
+types = {i["symbol"]: i["type"] for i in load_instruments()}
 
+configs = {
+    "With 8% Stop-Loss": Config(1_000_000, max_positions=10),
+    "Without Stop-Loss (None)": Config(1_000_000, max_positions=10, stop_loss_pct=None),
+}
 
-
-reliance = yf.Ticker("RELIANCE.NS")
-ohlcv = reliance.history(period="2y", interval="1d")
-
-data = {"RELIANCE": ohlcv}
-strategy = create_strategy("sma_crossover")
-
-cfg = Config(initial_capital=1_000_000, allocation="equal", take_profit_pct=0.2)
-res = run_backtest(data, strategy, cfg, start="2022-06-01")
-print("equal", len(res.trades), "trades,", round(res.equity.iloc[-1]))
-print(res.trades["Reason"].value_counts().to_dict())
-
-# Books must balance: final equity = capital + realised + unrealised
-expected = (cfg.initial_capital + res.trades["Net PnL"].sum()
-            + res.open_positions["Unrealized PnL"].sum())
-assert abs(expected - res.equity.iloc[-1]) < 0.01
-
-summary = returns_summary(res.equity, apply_tax(res.trades, res.equity, {"RELIANCE": "EQUITY"}, TaxConfig())[2], cfg.initial_capital)
-print(summary)
+for name, cfg in configs.items():
+    report = backtest(
+        basket("NIFTY50"),
+        "2020-01-01",
+        "2025-12-31",
+        cfg,
+        allow_partial=True,
+    )
+    m = evaluate(report, types, cfg)
+    print(f"\n=== {name} ===")
+    print(m["summary"].round(2).to_string())
+    print("Trade stats:", m["trade_stats"])
