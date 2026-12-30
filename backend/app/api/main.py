@@ -1,9 +1,10 @@
 import os
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Response
 from fastapi.middleware.cors import CORSMiddleware
 
 from ingestion import load_instruments
+from reports import build_statement
 from strategies import STRATEGIES, create_strategy
 
 from . import jobs
@@ -60,3 +61,12 @@ def get_chart(job_id: str, ticker: str):
         raise HTTPException(404, "Ticker is not part of this backtest")
     return {"candles": jobs.records(prices[ticker].rename_axis("Date").reset_index()),
             "markers": jobs.records(fills[fills["Ticker"] == ticker])}
+
+
+@app.get("/backtests/{job_id}/report.pdf")
+def get_statement(job_id: str):
+    job = _job(job_id)
+    if job["status"] != "done":
+        raise HTTPException(409, "Backtest is not finished")
+    return Response(build_statement(*job["statement"]), media_type="application/pdf",
+                    headers={"Content-Disposition": 'attachment; filename="backtest_statement.pdf"'})

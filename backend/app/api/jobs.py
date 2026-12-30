@@ -8,6 +8,7 @@ from backtest import Config
 from ingestion import load_instruments
 from metrics import evaluate
 from service import backtest
+from strategies import create_strategy
 
 # One worker: two runs must not write the same price file at once
 executor = ThreadPoolExecutor(max_workers=1)
@@ -47,14 +48,23 @@ def _run(job_id, req):
         stats = records(__import__("pandas").DataFrame([m["trade_stats"]]))[0]
 
         job["charts"] = (report.prices, report.result.fills)
+        strategy = create_strategy(req.strategy_key, req.params)
+        settings = "/".join(str(v) for v in strategy.params.values())
+        meta = {"strategy": f"{strategy.name} ({settings})", "start": req.start, "end": req.end,
+                "tickers": len(report.prices), "initial_capital": req.initial_capital,
+                "stop": req.stop_loss_pct and f"{req.stop_loss_pct:.0%}",
+                "target": req.take_profit_pct and f"{req.take_profit_pct:.0%}"}
+        job["statement"] = (meta, m, report.result.fills, report.result.open_positions,
+                            report.warnings)
         job["result"] = {
+            "strategy": f"{strategy.name} ({settings})",
             "summary": json.loads(m["summary"].to_json()),
             "trade_stats": stats,
             "per_ticker": records(m["per_ticker"]),
             "curves": records(m["curves"].rename_axis("Date").reset_index()),
-            "trades": records(report.lots),
+            "trades": records(m["lots"]),
             "open_positions": records(report.result.open_positions),
-            "yearly_tax": records(report.yearly_tax),
+            "yearly_tax": records(m["yearly_tax"]),
             "tickers": list(report.prices),
             "warnings": report.warnings,
         }

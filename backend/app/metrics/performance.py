@@ -117,7 +117,9 @@ def evaluate(report, types, config, tax_cfg=None, risk_free=0.065):
             ("Strategy", result.trades, result.open_positions, result.equity),
             ("Buy and Hold", result.trades.iloc[0:0], hold_positions, hold_equity)):
         all_trades, pre = liquidate(trades, positions, equity, config)
-        _, yearly, post = apply_tax(all_trades, pre, types, tax_cfg)
+        lots, yearly, post = apply_tax(all_trades, pre, types, tax_cfg)
+        if name == "Strategy":  # includes the final sale, matching Total Tax
+            strategy_lots, strategy_tax = lots, yearly
         column = {}
         for label, curve in (("Pre Tax", pre), ("Post Tax", post)):
             stats = curve_metrics(curve, config.initial_capital, risk_free)
@@ -140,6 +142,8 @@ def evaluate(report, types, config, tax_cfg=None, risk_free=0.065):
          for t, g in result.trades.groupby("Ticker")])
     return {
         "summary": pd.DataFrame(summary),
+        "lots": strategy_lots,
+        "yearly_tax": strategy_tax,
         "trade_stats": trade_stats(result.trades),  # strategy exits only
         "per_ticker": per_ticker,
         "curves": pd.DataFrame(curves),
