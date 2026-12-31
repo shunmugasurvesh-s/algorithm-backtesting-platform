@@ -31,6 +31,13 @@ function Table({ head, rows }: { head: string[]; rows: (string | number)[][] }) 
   );
 }
 
+const HEADLINES: [string, string, (v: number) => string][] = [
+  ["Post Tax Final Value", "Final value after tax", rupees], ["Post Tax CAGR %", "CAGR", percent],
+  ["Post Tax Max Drawdown %", "Maximum drawdown", percent], ["Post Tax Sharpe", "Sharpe ratio", plain],
+];
+const TABS = ["Signals and trades", "Trade quality", "Tax by year", "All metrics"];
+const CARD = "rounded-xl border border-rule bg-card p-5";
+
 function Signals({ id, run, result }: { id: string; run: number; result: Result }) {
   const [ticker, setTicker] = useState(result.tickers[0]);
   const [chart, setChart] = useState<{ ticker: string; run: number; candles: Row[]; markers: Row[] }>();
@@ -48,7 +55,6 @@ function Signals({ id, run, result }: { id: string; run: number; result: Result 
   const pages = Math.max(1, Math.ceil(trades.length / 20));
   return (
     <>
-      <h2>Signals and trades</h2>
       <select aria-label="Stock or ETF" value={ticker} onChange={(e) => { setTicker(e.target.value); setPage(0); }}>
         {result.tickers.map((t) => <option key={t}>{t}</option>)}
       </select>
@@ -86,6 +92,7 @@ export default function Results() {
   }, [id]);
 
   const [run, setRun] = useState(0);
+  const [tab, setTab] = useState(0);
   const r = job?.result;
   const columns = r ? [...r.strategies, "Buy and Hold"] : [];
   const stats = r?.runs[run].trade_stats;
@@ -98,33 +105,60 @@ export default function Results() {
       )}
       {r && stats && (
         <>
-          {r.warnings.map((w) => <p key={w} className="muted">{w}</p>)}
-          <Table head={["After tax", ...columns]}
-            rows={METRICS.map(([key, label, f]) => [label, ...columns.map((c) => show(r.summary[c][key], f))])} />
-          <p className="muted">All are treated as sold on the last day. Buy and hold uses the same stocks.</p>
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap gap-2" role="group" aria-label="Strategy">
+              {r.strategies.map((name, i) => (
+                <button key={name} onClick={() => setRun(i)} aria-pressed={i === run}
+                  className={i === run ? "border-accent bg-accent/10 font-medium" : "text-muted"}>{name}</button>
+              ))}
+            </div>
+            <a href={`${BASE}/backtests/${id}/report.pdf?run=${run}`}
+              className="rounded-md bg-accent px-4 py-2 text-sm font-medium text-on-accent no-underline">Download PDF</a>
+          </div>
+          {r.warnings.length > 0 && (
+            <details className="mt-3 text-sm text-muted">
+              <summary>{r.warnings.length} data warning{r.warnings.length > 1 ? "s" : ""}</summary>
+              {r.warnings.map((w) => <p key={w}>{w}</p>)}
+            </details>
+          )}
 
-          <h2>Portfolio value after tax</h2>
-          <EquityChart curves={r.curves} lines={columns.map((c, i): [string, string, string] =>
-            [c, c, c === "Buy and Hold" ? "#b7791f" : ["#0b6e69", "#2b59c3", "#6b46c1"][i]])} />
+          <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            {HEADLINES.map(([key, label, f]) => (
+              <div key={key} className={CARD}>
+                <p className="text-sm text-muted">{label}</p>
+                <p className="mt-1 text-2xl font-semibold tabular-nums">{show(r.summary[r.strategies[run]][key], f)}</p>
+                <p className="mt-1 text-sm text-muted">Buy and hold {show(r.summary["Buy and Hold"][key], f)}</p>
+              </div>
+            ))}
+          </div>
 
-          <h2>Details by strategy</h2>
-          <select aria-label="Strategy" value={run} onChange={(e) => setRun(Number(e.target.value))}>
-            {r.strategies.map((name, i) => <option key={name} value={i}>{name}</option>)}
-          </select>
-          <p><a href={`${BASE}/backtests/${id}/report.pdf?run=${run}`}>Download statement (PDF) for this strategy</a></p>
+          <section className={`${CARD} mt-5`}>
+            <p className="font-semibold">Portfolio value after tax</p>
+            <EquityChart curves={r.curves} lines={columns.map((c, i): [string, string, string] =>
+              [c, c, c === "Buy and Hold" ? "#d08a1e" : ["#12a58a", "#4c7ef3", "#9b6ee8"][i]])} />
+          </section>
 
-          <h2>Trade quality</h2>
-          <Table head={["Measure", "Strategy"]} rows={([
-            ["Closed trades", "Closed Trades", String], ["Win rate", "Win Rate %", percent], ["Profit factor", "Profit Factor", plain],
-            ["Average win / average loss", "Avg Win / Avg Loss", plain], ["Best trade", "Best Trade", rupees],
-            ["Worst trade", "Worst Trade", rupees], ["Longest losing streak", "Max Consecutive Losses", String],
-          ] as [string, string, (v: any) => string][]).map(([label, key, f]) => [label, show(stats[key], f)])} />
-
-          <h2>Tax by year</h2>
-          <Table head={["Tax year", "Short-term gain", "Long-term gain", "Tax", "Loss carried forward"]}
-            rows={r.runs[run].yearly_tax.map((y) => [y["Tax Year"], rupees(y.STCG), rupees(y.LTCG), rupees(y.Tax), rupees(y["Loss Carried Forward"])])} />
-
-          <Signals key={run} id={id} run={run} result={r} />
+          <section className={`${CARD} mt-5`}>
+            <div className="mb-4 flex gap-1 overflow-x-auto border-b border-rule" role="tablist">
+              {TABS.map((name, i) => (
+                <button key={name} role="tab" aria-selected={tab === i} onClick={() => setTab(i)}
+                  className={`whitespace-nowrap rounded-none border-0 border-b-2 bg-transparent ${tab === i ? "border-accent font-medium" : "border-transparent text-muted"}`}>
+                  {name}
+                </button>
+              ))}
+            </div>
+            {tab === 0 && <Signals key={run} id={id} run={run} result={r} />}
+            {tab === 1 && <Table head={["Measure", r.strategies[run]]} rows={([
+              ["Closed trades", "Closed Trades", String], ["Win rate", "Win Rate %", percent], ["Profit factor", "Profit Factor", plain],
+              ["Average win / average loss", "Avg Win / Avg Loss", plain], ["Best trade", "Best Trade", rupees],
+              ["Worst trade", "Worst Trade", rupees], ["Longest losing streak", "Max Consecutive Losses", String],
+            ] as [string, string, (v: any) => string][]).map(([label, key, f]) => [label, show(stats[key], f)])} />}
+            {tab === 2 && <Table head={["Tax year", "Short-term gain", "Long-term gain", "Tax", "Loss carried forward"]}
+              rows={r.runs[run].yearly_tax.map((y) => [y["Tax Year"], rupees(y.STCG), rupees(y.LTCG), rupees(y.Tax), rupees(y["Loss Carried Forward"])])} />}
+            {tab === 3 && <Table head={["After tax", ...columns]}
+              rows={METRICS.map(([key, label, f]) => [label, ...columns.map((c) => show(r.summary[c][key], f))])} />}
+          </section>
+          <p className="muted mt-3">All results are treated as sold on the last day. Buy and hold uses the same stocks.</p>
         </>
       )}
     </>

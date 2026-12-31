@@ -11,9 +11,23 @@ function useChart(draw: (chart: IChartApi) => void, deps: unknown[]) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const chart = createChart(ref.current!, { autoSize: true });
+    const paint = () => {
+      const css = getComputedStyle(document.documentElement);
+      const color = (name: string) => css.getPropertyValue(name).trim();
+      chart.applyOptions({
+        layout: { background: { color: color("--card") }, textColor: color("--muted") },
+        grid: { vertLines: { color: color("--rule") }, horzLines: { color: color("--rule") } },
+        rightPriceScale: { borderColor: color("--rule") },
+        timeScale: { borderColor: color("--rule") },
+      });
+    };
+    paint();
+    // Repaint when the theme toggle changes data-theme
+    const watcher = new MutationObserver(paint);
+    watcher.observe(document.documentElement, { attributeFilter: ["data-theme"] });
     draw(chart);
     chart.timeScale().fitContent();
-    return () => chart.remove();
+    return () => { watcher.disconnect(); chart.remove(); };
   }, deps);
   return ref;
 }
