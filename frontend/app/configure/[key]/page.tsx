@@ -11,6 +11,18 @@ const iso = (yearsAgo: number, days = 0) => {
   return d.toISOString().slice(0, 10);
 };
 
+function Step({ n, title, children }: { n: number; title: string; children: React.ReactNode }) {
+  return (
+    <section className="rounded-xl border border-rule bg-card p-6">
+      <h2 className="m-0 mb-4 flex items-center gap-3 border-0 p-0">
+        <span className="flex h-7 w-7 items-center justify-center rounded-full bg-accent text-sm text-on-accent">{n}</span>
+        {title}
+      </h2>
+      {children}
+    </section>
+  );
+}
+
 export default function Configure() {
   const { key } = useParams<{ key: string }>();
   const router = useRouter();
@@ -80,13 +92,27 @@ export default function Configure() {
   }
 
   if (!strategy) return <p className={error ? "error" : "muted"}>{error || "Loading…"}</p>;
+  const money = (v: number) => "₹" + Math.round(v).toLocaleString("en-IN");
+  const summary: [string, string][] = [
+    ["Strategy", strategy.name],
+    ["Compared with", ["Buy and hold", ...others.map((o) => library.find((x) => x.key === o.key)!.name)].join(", ")],
+    ["Stocks and ETFs", String(tickers.length)],
+    ["Period", `${form.start} to ${form.end}`],
+    ["Capital", money(Number(form.capital) || 0)],
+    ["Most per stock", perStock > 0 ? money(perStock) : "n/a"],
+    ["Stop / target", `${form.stop ? form.stop + "%" : "none"} / ${form.target ? form.target + "%" : "none"}`],
+  ];
+
   return (
     <>
       <h1>{strategy.name}</h1>
       <p className="muted">{strategy.description}</p>
-      <h2>Stocks and ETFs</h2>
+      <div className="mt-8 grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
+        <div className="flex flex-col gap-6">
+          <Step n={1} title="Stocks and ETFs">
       <InstrumentPicker all={all} value={selection} onChange={setSelection} />
-      <h2>Strategy settings</h2>
+          </Step>
+          <Step n={2} title="Strategy">
       <div className="grid">
         {strategy.params.map((p) => (
           <label key={p.name}>{p.label}
@@ -95,7 +121,7 @@ export default function Configure() {
           </label>
         ))}
       </div>
-      <h2>Compare with</h2>
+            <h3 className="mb-1 mt-6 font-medium">Compare with</h3>
       <p className="muted">Buy and hold is always included. Add up to two strategies, or the same one with other settings.</p>
       {others.map((o, i) => (
         <div key={i} className="grid" style={{ marginTop: 12, alignItems: "end" }}>
@@ -119,12 +145,14 @@ export default function Configure() {
           setOthers([...others, { key: next.key, params: defaults(next) }]);
         }}>Add a strategy</button></p>
       )}
-      <h2>Date range</h2>
+          </Step>
+          <Step n={3} title="Date range">
       <div className="grid">
         {field("start", "Start date", "date", { min: iso(10, 2), max: form.end })}
         {field("end", "End date", "date", { min: form.start, max: iso(0) })}
       </div>
-      <h2>Capital and risk</h2>
+          </Step>
+          <Step n={4} title="Capital and risk">
       <div className="grid">
         {field("capital", "Starting capital (₹)")}
         {field("maxPositions", "Maximum open positions", "number", {
@@ -142,15 +170,25 @@ export default function Configure() {
           </select>
         </label>
       </div>
-      {perStock > 0 && (
-        <p className="muted" style={{ marginTop: 12 }}>
-          Up to about ₹{Math.round(perStock).toLocaleString("en-IN")} per stock at the start. This changes with the account’s value.
-        </p>
-      )}
-      {error && <p className="error" role="alert">{error}</p>}
-      <button className="primary" onClick={run} disabled={busy || tickers.length === 0}>
-        {busy ? "Starting…" : "Run backtest"}
-      </button>
+          </Step>
+        </div>
+
+        <aside className="rounded-xl border border-rule bg-card p-6 lg:sticky lg:top-4">
+          <h2 className="m-0 border-0 p-0">Summary</h2>
+          <dl className="mt-3 text-sm">
+            {summary.map(([k, v]) => (
+              <div key={k} className="flex justify-between gap-4 border-b border-rule py-2">
+                <dt className="text-muted">{k}</dt>
+                <dd className="text-right">{v}</dd>
+              </div>
+            ))}
+          </dl>
+          {error && <p className="error" role="alert">{error}</p>}
+          <button className="primary mt-4 w-full" onClick={run} disabled={busy || tickers.length === 0}>
+            {busy ? "Starting…" : "Run backtest"}
+          </button>
+        </aside>
+      </div>
     </>
   );
 }
