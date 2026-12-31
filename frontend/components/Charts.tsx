@@ -32,10 +32,13 @@ export function EquityChart({ curves, lines }: { curves: Row[]; lines: [string, 
 export function PriceChart({ candles, markers, trades }: { candles: Row[]; markers: Row[]; trades: Row[] }) {
   const [hover, setHover] = useState("");
   const smas = Object.keys(candles[0] ?? {}).filter((k) => k.startsWith("sma_"));
+  const rsi = Object.keys(candles[0] ?? {}).filter((k) => k.startsWith("rsi_"));
   const ref = useChart((chart) => {
     const series = chart.addSeries(CandlestickSeries);
     series.setData(candles.map((c) => ({ time: day(c.Date), open: c.Open, high: c.High, low: c.Low, close: c.Close })));
     smas.forEach((key, i) => chart.addSeries(LineSeries, { color: i ? "#b7791f" : "#2b59c3", lineWidth: 1 }).setData(points(candles, key)));
+    // RSI has its own 0-100 scale, so it goes in a second pane
+    rsi.forEach((key) => chart.addSeries(LineSeries, { color: "#6b46c1", lineWidth: 1 }, 1).setData(points(candles, key)));
     createSeriesMarkers(series, markers.map((m) => {
       const buy = m.Side === "BUY";
       return { time: day(m.Date), position: buy ? "belowBar" as const : "aboveBar" as const,
@@ -48,7 +51,7 @@ export function PriceChart({ candles, markers, trades }: { candles: Row[]; marke
   }, [candles, markers]);
   return (
     <>
-      <p className="muted">{smas.join(", ").replace(/sma_/g, "SMA ")}. {hover || "Point at an arrow to see the trade."}</p>
+      <p className="muted">{[...smas, ...rsi].join(", ").replace(/sma_/g, "SMA ").replace(/rsi_/g, "RSI ")}. {hover || "Point at an arrow to see the trade."}</p>
       <div ref={ref} className="chart" />
     </>
   );

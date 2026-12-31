@@ -6,7 +6,7 @@ from zoneinfo import ZoneInfo
 import pandas as pd
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
-from reportlab.lib.styles import getSampleStyleSheet
+from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import mm
 from reportlab.platypus import LongTable, Paragraph, SimpleDocTemplate, Spacer, TableStyle
 
@@ -63,6 +63,9 @@ def build_statement(meta, metrics, fills, open_positions, warnings) -> bytes:
         ["Period", f"{meta['start']} to {meta['end']}"],
         ["Stocks and ETFs", str(meta["tickers"])],
         ["Currency and tax", "INR, Indian capital gains (2026-27 rates)"],
+        ["Capital split", meta["allocation"]],
+        ["Maximum open positions", str(meta["positions"])],
+        ["Risk limit per trade", meta["risk"]],
         ["Stop-loss / take-profit", f"{meta['stop'] or 'none'} / {meta['target'] or 'none'}"],
     ], [60, 125]))
 
@@ -78,7 +81,10 @@ def build_statement(meta, metrics, fills, open_positions, warnings) -> bytes:
     ], [120, 65]))
     story.append(Paragraph("Slippage is already included in the execution prices.", STYLES["Italic"]))
 
-    rows = [["Measure", "Strategy", "Buy and hold"]]
+    names = [meta["strategy"] if c == "Strategy" else c for c in summary.columns]
+    head = ParagraphStyle("head", parent=STYLES["Normal"], fontName="Helvetica-Bold",
+                          fontSize=8, leading=9, alignment=2)
+    rows = [["Measure", *[Paragraph(n, head) for n in names]]]
     for label, key, fmt in [
             ("Final value after tax", "Post Tax Final Value", money),
             ("CAGR %", "Post Tax CAGR %", number),
@@ -86,8 +92,8 @@ def build_statement(meta, metrics, fills, open_positions, warnings) -> bytes:
             ("Sharpe ratio", "Post Tax Sharpe", number),
             ("Sortino ratio", "Post Tax Sortino", number),
             ("Total tax", "Total Tax", money)]:
-        rows.append([label, fmt(summary.loc[key, "Strategy"]), fmt(summary.loc[key, "Buy and Hold"])])
-    section("Performance", table(rows, [65, 60, 60]))
+        rows.append([label, *[fmt(summary.loc[key, c]) for c in summary.columns]])
+    section("Performance", table(rows, [45] + [140 / len(names)] * len(names)))
     story.append(Paragraph(
         "<b>About buy and hold:</b> the starting capital is split equally across the selected "
         "stocks and ETFs, each bought at its first opening price in the period, held to the "

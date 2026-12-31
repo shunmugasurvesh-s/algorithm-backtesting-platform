@@ -4,8 +4,8 @@ import { useEffect, useState } from "react";
 import { EquityChart, PriceChart, Row } from "@/components/Charts";
 import { api, BASE } from "@/lib/api";
 
-type Result = { strategy: string; summary: Record<string, Row>; trade_stats: Row; curves: Row[];
-  trades: Row[]; yearly_tax: Row[]; tickers: string[]; warnings: string[] };
+type Run = { trade_stats: Row; trades: Row[]; yearly_tax: Row[] };
+type Result = { strategies: string[]; summary: Record<string, Row>; curves: Row[]; runs: Run[]; tickers: string[]; warnings: string[] };
 type Job = { status: string; error: string | null; result: Result | null; progress: { done: number; total: number } | null };
 
 const rupees = (v: number) => "₹" + Math.round(v).toLocaleString("en-IN");
@@ -15,7 +15,7 @@ const date = (v: string) => v.slice(0, 10);
 const show = (v: any, f: (x: any) => string) => (v == null ? "n/a" : f(v));
 
 const METRICS: [string, string, (v: number) => string][] = [
-  ["Post Tax Final Value", "Final value after tax", rupees], ["Pre Tax Final Value", "Final value before tax", rupees],
+  ["Post Tax Final Value", "Final value", rupees], ["Pre Tax Final Value", "Final value before tax", rupees],
   ["Post Tax CAGR %", "CAGR", percent], ["Post Tax Max Drawdown %", "Maximum drawdown", percent],
   ["Post Tax Sharpe", "Sharpe ratio", plain], ["Post Tax Sortino", "Sortino ratio", plain],
   ["Post Tax Calmar", "Calmar ratio", plain], ["Total Tax", "Total tax", rupees],
@@ -31,20 +31,20 @@ function Table({ head, rows }: { head: string[]; rows: (string | number)[][] }) 
   );
 }
 
-function Signals({ id, result }: { id: string; result: Result }) {
+function Signals({ id, run, result }: { id: string; run: number; result: Result }) {
   const [ticker, setTicker] = useState(result.tickers[0]);
-  const [chart, setChart] = useState<{ ticker: string; candles: Row[]; markers: Row[] }>();
+  const [chart, setChart] = useState<{ ticker: string; run: number; candles: Row[]; markers: Row[] }>();
   const [error, setError] = useState("");
   const [page, setPage] = useState(0);
   useEffect(() => {
     let stale = false;
     setError("");
-    api<{ candles: Row[]; markers: Row[] }>(`/backtests/${id}/chart/${encodeURIComponent(ticker)}`)
-      .then((c) => { if (!stale) setChart({ ticker, ...c }); })
+    api<{ candles: Row[]; markers: Row[] }>(`/backtests/${id}/chart/${encodeURIComponent(ticker)}?run=${run}`)
+      .then((c) => { if (!stale) setChart({ ticker, run, ...c }); })
       .catch((e) => { if (!stale) setError(e.message); });
     return () => { stale = true; };
-  }, [id, ticker]);
-  const trades = result.trades.filter((t) => t.Ticker === ticker);
+  }, [id, ticker, run]);
+  const trades = result.runs[run].trades.filter((t) => t.Ticker === ticker);
   const pages = Math.max(1, Math.ceil(trades.length / 20));
   return (
     <>
@@ -52,7 +52,7 @@ function Signals({ id, result }: { id: string; result: Result }) {
       <select aria-label="Stock or ETF" value={ticker} onChange={(e) => { setTicker(e.target.value); setPage(0); }}>
         {result.tickers.map((t) => <option key={t}>{t}</option>)}
       </select>
-      {error ? <p className="error">{error}</p> : chart?.ticker === ticker ?
+      {error ? <p className="error">{error}</p> : chart?.ticker === ticker && chart.run === run ?
         <PriceChart candles={chart.candles} markers={chart.markers} trades={trades} /> : <p className="muted">Loading chart…</p>}
       <Table head={["Bought", "Sold", "Qty", "Buy price", "Sell price", "Days", "Net P&L", "Tax type", "Exit reason"]}
         rows={trades.slice(page * 20, page * 20 + 20).map((t) => [date(t["Entry Date"]), date(t["Exit Date"]), t.Qty,
@@ -85,8 +85,10 @@ export default function Results() {
     return () => { stopped = true; clearTimeout(timer); };
   }, [id]);
 
+  const [run, setRun] = useState(0);
   const r = job?.result;
-  const stats = r?.trade_stats;
+  const columns = r ? [...r.strategies, "Buy and Hold"] : [];
+  const stats = r?.runs[run].trade_stats;
   return (
     <>
       <h1>Backtest results</h1>
@@ -96,15 +98,20 @@ export default function Results() {
       )}
       {r && stats && (
         <>
-          <p><a href={`${BASE}/backtests/${id}/report.pdf`}>Download statement (PDF)</a></p>
           {r.warnings.map((w) => <p key={w} className="muted">{w}</p>)}
-          <Table head={["Performance", r.strategy, "Buy and hold"]}
-            rows={METRICS.map(([key, label, f]) => [label, show(r.summary["Strategy"][key], f), show(r.summary["Buy and Hold"][key], f)])} />
-          <p className="muted">Both are treated as sold on the last day. Buy and hold uses the same stocks.</p>
+          <Table head={["After tax", ...columns]}
+            rows={METRICS.map(([key, label, f]) => [label, ...columns.map((c) => show(r.summary[c][key], f))])} />
+          <p className="muted">All are treated as sold on the last day. Buy and hold uses the same stocks.</p>
 
-          <h2>Portfolio value</h2>
-          <EquityChart curves={r.curves} lines={[["Strategy Pre Tax", "Strategy before tax", "#8fb8b5"],
-            ["Strategy Post Tax", "Strategy after tax", "#0b6e69"], ["Buy and Hold Post Tax", "Buy and hold after tax", "#b7791f"]]} />
+          <h2>Portfolio value after tax</h2>
+          <EquityChart curves={r.curves} lines={columns.map((c, i): [string, string, string] =>
+            [c, c, c === "Buy and Hold" ? "#b7791f" : ["#0b6e69", "#2b59c3", "#6b46c1"][i]])} />
+
+          <h2>Details by strategy</h2>
+          <select aria-label="Strategy" value={run} onChange={(e) => setRun(Number(e.target.value))}>
+            {r.strategies.map((name, i) => <option key={name} value={i}>{name}</option>)}
+          </select>
+          <p><a href={`${BASE}/backtests/${id}/report.pdf?run=${run}`}>Download statement (PDF) for this strategy</a></p>
 
           <h2>Trade quality</h2>
           <Table head={["Measure", "Strategy"]} rows={([
@@ -115,9 +122,9 @@ export default function Results() {
 
           <h2>Tax by year</h2>
           <Table head={["Tax year", "Short-term gain", "Long-term gain", "Tax", "Loss carried forward"]}
-            rows={r.yearly_tax.map((y) => [y["Tax Year"], rupees(y.STCG), rupees(y.LTCG), rupees(y.Tax), rupees(y["Loss Carried Forward"])])} />
+            rows={r.runs[run].yearly_tax.map((y) => [y["Tax Year"], rupees(y.STCG), rupees(y.LTCG), rupees(y.Tax), rupees(y["Loss Carried Forward"])])} />
 
-          <Signals id={id} result={r} />
+          <Signals key={run} id={id} run={run} result={r} />
         </>
       )}
     </>

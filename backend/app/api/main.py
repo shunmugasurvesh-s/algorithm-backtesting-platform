@@ -5,7 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from ingestion import load_instruments
 from reports import build_statement
-from strategies import STRATEGIES, create_strategy
+from strategies import STRATEGIES
 
 from . import jobs
 from .schemas import BacktestRequest
@@ -36,9 +36,11 @@ def list_instruments():
 def start_backtest(req: BacktestRequest):
     # Fail fast on mistakes that need no data
     try:
-        create_strategy(req.strategy_key, req.params)
+        labels = [jobs.label(*c) for c in jobs.choices(req)]
     except (ValueError, OverflowError) as exc:
         raise HTTPException(400, str(exc))
+    if len(set(labels)) != len(labels):
+        raise HTTPException(400, "The same strategy and settings were added twice")
     unknown = set(req.tickers) - {i["symbol"] for i in load_instruments()}
     if unknown:
         raise HTTPException(400, f"Unsupported tickers: {sorted(unknown)}")
@@ -51,12 +53,18 @@ def get_backtest(job_id: str):
     return {k: job[k] for k in ("status", "progress", "error", "result")}
 
 
+def _pick(items, run):
+    if not 0 <= run < len(items):
+        raise HTTPException(404, "No such strategy in this backtest")
+    return items[run]
+
+
 @app.get("/backtests/{job_id}/chart/{ticker}")
-def get_chart(job_id: str, ticker: str):
+def get_chart(job_id: str, ticker: str, run: int = 0):
     job = _job(job_id)
     if job["status"] != "done":
         raise HTTPException(409, "Backtest is not finished")
-    prices, fills = job["charts"]
+    prices, fills = _pick(job["charts"], run)
     if ticker not in prices:
         raise HTTPException(404, "Ticker is not part of this backtest")
     return {"candles": jobs.records(prices[ticker].rename_axis("Date").reset_index()),
@@ -64,9 +72,9 @@ def get_chart(job_id: str, ticker: str):
 
 
 @app.get("/backtests/{job_id}/report.pdf")
-def get_statement(job_id: str):
+def get_statement(job_id: str, run: int = 0):
     job = _job(job_id)
     if job["status"] != "done":
         raise HTTPException(409, "Backtest is not finished")
-    return Response(build_statement(*job["statement"]), media_type="application/pdf",
+    return Response(build_statement(*_pick(job["statements"], run)), media_type="application/pdf",
                     headers={"Content-Disposition": 'attachment; filename="backtest_statement.pdf"'})

@@ -21,24 +21,36 @@ class Report:
     warnings: list[str]
 
 
-def backtest(tickers: list[str], start: str, end: str, config: Config,
-             tax: TaxConfig | None = None, strategy_key: str = "sma_crossover",
-             params: dict | None = None, allow_partial: bool = False,
-             progress=None) -> Report:
-    """Use allow_partial=True for baskets; False asks the user about failures."""
-    strategy = create_strategy(strategy_key, params)
+def compare(tickers: list[str], start: str, end: str, config: Config,
+            choices: list[tuple[str, dict | None]], tax: TaxConfig | None = None,
+            allow_partial: bool = False, progress=None) -> list[Report]:
+    """Run several (strategy_key, params) choices on the same data."""
+    strategies = [create_strategy(key, params) for key, params in choices]
     known = {i["symbol"]: i["type"] for i in load_instruments()}
     unknown = [t for t in tickers if t not in known]
     if unknown:
         raise ValueError(f"Unsupported tickers: {unknown}")
 
-    data, failed, warnings = load_many(tickers, start, end, strategy.warmup_bars, progress)
+    warmup = max(s.warmup_bars for s in strategies)
+    data, failed, warnings = load_many(tickers, start, end, warmup, progress)
     if failed and not allow_partial:
         raise ValueError(f"No data for: {failed}")
     warnings += [f"{t}: skipped, no data" for t in failed]
-
     types = {t: known[t] for t in data}
-    result = run_backtest(data, strategy, config, start=start, end=end)
-    lots, yearly, post_tax = apply_tax(result.trades, result.equity, types, tax)
-    prices = {t: strategy.run(df).loc[start:end] for t, df in data.items()}
-    return Report(result, lots, yearly, post_tax, prices, warnings)
+
+    reports = []
+    for strategy in strategies:
+        result = run_backtest(data, strategy, config, start=start, end=end)
+        lots, yearly, post_tax = apply_tax(result.trades, result.equity, types, tax)
+        prices = {t: strategy.run(df).loc[start:end] for t, df in data.items()}
+        reports.append(Report(result, lots, yearly, post_tax, prices, warnings))
+    return reports
+
+
+def backtest(tickers: list[str], start: str, end: str, config: Config,
+             tax: TaxConfig | None = None, strategy_key: str = "sma_crossover",
+             params: dict | None = None, allow_partial: bool = False,
+             progress=None) -> Report:
+    """Single-strategy run."""
+    return compare(tickers, start, end, config, [(strategy_key, params)], tax,
+                   allow_partial, progress)[0]
