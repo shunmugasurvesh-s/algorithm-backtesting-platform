@@ -8,11 +8,14 @@
     "start": "next start"
   },
   "dependencies": {
+    "@tailwindcss/postcss": "^4.3.5",
     "lightweight-charts": "^5.4.0",
     "minisearch": "^7.3.0",
     "next": "15.5.31",
+    "postcss": "^8.5.35",
     "react": "19.1.0",
-    "react-dom": "19.1.0"
+    "react-dom": "19.1.0",
+    "tailwindcss": "^4.3.5"
   },
   "devDependencies": {
     "@types/node": "^20",

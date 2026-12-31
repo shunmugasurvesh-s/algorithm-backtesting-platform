@@ -1,3 +1,5 @@
+@import "tailwindcss";
+
 :root { --paper:#f7f9fb; --ink:#14213d; --muted:#5a6580; --rule:#cbd3e1; --accent:#0b6e69; --loss:#a8322d; }
 * { box-sizing: border-box; margin: 0; }
 body { background: var(--paper); color: var(--ink); font: 16px/1.5 "IBM Plex Sans", system-ui, sans-serif; }
