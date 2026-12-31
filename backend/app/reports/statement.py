@@ -77,7 +77,7 @@ def build_statement(meta, metrics, fills, open_positions, warnings) -> bytes:
         ["Brokerage and fees", money(-fees)],
         ["Capital gains tax", money(-tax)],
         ["Closing balance after tax", money(initial + gains + losses - fees - tax)],
-        ["Of which sold on the last day (positions still open)", money(open_value)],
+        ["Value of open positions sold on the last day", money(open_value)],
     ], [120, 65]))
     story.append(Paragraph("Slippage is already included in the execution prices.", STYLES["Italic"]))
 
