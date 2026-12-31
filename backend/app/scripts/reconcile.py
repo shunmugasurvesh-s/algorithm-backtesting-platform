@@ -82,6 +82,3 @@ print(f"{len(ledger)} trades, saved to reconcile_trades.csv")
 for key, value in mine.items():
     ok = abs(value - app[key]) < 1
     print(f"{key:22} check {value:14,.2f}  app {app[key]:14,.2f}  {'OK' if ok else 'MISMATCH'}")
-
-print(ledger.groupby("Year")["Taxable"].sum())
-print(report.yearly_tax)

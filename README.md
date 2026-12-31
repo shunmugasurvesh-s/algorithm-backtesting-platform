@@ -105,7 +105,8 @@ backend/app/
   reports/      PDF statement
   strategies/   Strategy base class, registry and strategies
   tax/          Capital gains tax
-  tests/        Tests and verification scripts
+  scripts/      Manual result checks on real prices
+  tests/        Offline tests
   service.py    Connects data, strategies, engine and tax
 frontend/
   app/          Pages
@@ -155,16 +156,20 @@ The strategy then appears in the UI. A new indicator drawn on the price chart ne
 
 ## Testing
 
-From `backend/app`:
+The tests run offline with generated prices and never touch your data folder.
 
 ```bash
-pip install pytest
-python -m pytest tests/metrics_test.py
-python -m tests.verify_trades     # checks SMA trade dates independently
-python -m tests.reconcile         # checks final value and tax independently
+pip install -r requirements-dev.txt
+cd backend/app
+python -m pytest tests
 ```
 
-The last two need internet access or cached data.
+Two further scripts check results independently on real prices. They need internet access or cached data.
+
+```bash
+python -m scripts.verify_trades   # SMA trade dates for NIFTYBEES
+python -m scripts.reconcile       # final value and tax for TCS
+```
 
 ## Known limitations
 
